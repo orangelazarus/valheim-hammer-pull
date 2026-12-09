@@ -1,0 +1,135 @@
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using UnityEngine;
+
+namespace HammerPull
+{
+    internal static class PullService
+    {
+        private static readonly System.Reflection.MethodInfo CheckAccessMethod =
+            AccessTools.Method(typeof(Container), "CheckAccess", new[] { typeof(long) });
+
+        private static bool ContainerAccess(Container c, long playerId) =>
+            CheckAccessMethod == null || (bool)CheckAccessMethod.Invoke(c, new object[] { playerId });
+
+        public static bool HasRequirements(Piece piece) =>
+            piece != null && piece.m_resources != null &&
+            piece.m_resources.Any(r => r != null && r.m_resItem != null && r.m_amount > 0);
+
+        /// <summary>Top up the player's inventory to exactly one build's worth of the piece's materials.</summary>
+        public static void Pull(Piece piece)
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || !HasRequirements(piece)) return;
+
+            Inventory playerInv = player.GetInventory();
+
+            // name -> amount still needed
+            var needs = new List<KeyValuePair<string, int>>();
+            foreach (Piece.Requirement req in piece.m_resources)
+            {
+                if (req?.m_resItem == null || req.m_amount <= 0) continue;
+                string name = req.m_resItem.m_itemData.m_shared.m_name;
+                int need = req.m_amount - playerInv.CountItems(name);
+                if (need > 0) needs.Add(new KeyValuePair<string, int>(name, need));
+            }
+
+            if (needs.Count == 0)
+            {
+                player.Message(MessageHud.MessageType.Center, "Already have materials");
+                return;
+            }
+
+            List<Container> containers = FindContainers(player);
+            var pulled = new List<string>();
+            var missing = new List<string>();
+            bool inventoryFull = false;
+
+            foreach (var kv in needs)
+            {
+                string name = kv.Key;
+                int remaining = kv.Value;
+                int got = 0;
+
+                foreach (Container container in containers)
+                {
+                    if (remaining <= 0 || inventoryFull) break;
+                    Inventory cInv = container.GetInventory();
+                    if (cInv == null || cInv.CountItems(name) <= 0) continue;
+
+                    EnsureOwnership(container);
+
+                    foreach (ItemDrop.ItemData item in cInv.GetAllItems().Where(i => i.m_shared.m_name == name).ToList())
+                    {
+                        if (remaining <= 0) break;
+                        int take = Mathf.Min(remaining, item.m_stack);
+
+                        ItemDrop.ItemData clone = item.Clone();
+                        clone.m_stack = take;
+                        if (!playerInv.CanAddItem(clone, take))
+                        {
+                            inventoryFull = true;
+                            break;
+                        }
+                        if (!playerInv.AddItem(clone))
+                        {
+                            inventoryFull = true;
+                            break;
+                        }
+                        cInv.RemoveItem(item, take);
+                        remaining -= take;
+                        got += take;
+                    }
+                }
+
+                string display = Localization.instance.Localize(name);
+                if (got > 0) pulled.Add($"{got} {display}");
+                if (remaining > 0) missing.Add($"{remaining} {display}");
+            }
+
+            var lines = new List<string>();
+            if (pulled.Count > 0) lines.Add("Pulled " + string.Join(", ", pulled));
+            if (inventoryFull) lines.Add("Inventory full");
+            if (missing.Count > 0) lines.Add("Missing: " + string.Join(", ", missing));
+            player.Message(MessageHud.MessageType.Center, string.Join("\n", lines));
+        }
+
+        private static List<Container> FindContainers(Player player)
+        {
+            Vector3 pos = player.transform.position;
+            float range = HammerPullPlugin.Range.Value;
+            long playerId = player.GetPlayerID();
+            var seen = new HashSet<Container>();
+
+            foreach (Collider col in Physics.OverlapSphere(pos, range, ~0, QueryTriggerInteraction.Collide))
+            {
+                Container c = col.GetComponentInParent<Container>();
+                if (c == null || seen.Contains(c)) continue;
+                if (!IsUsable(c, playerId)) continue;
+                seen.Add(c);
+            }
+
+            return seen.OrderBy(c => Vector3.Distance(pos, c.transform.position)).ToList();
+        }
+
+        private static bool IsUsable(Container c, long playerId)
+        {
+            if (c.GetInventory() == null) return false;
+            if (c.GetComponent<TombStone>() != null) return false;
+            ZNetView nview = c.GetComponent<ZNetView>();
+            if (nview == null || !nview.IsValid()) return false;
+            if (c.IsInUse() && InventoryGui.instance?.IsContainerOpen() != true) return false;
+            if (!ContainerAccess(c, playerId)) return false;
+            if (!PrivateArea.CheckAccess(c.transform.position, 0f, false, false)) return false;
+            return true;
+        }
+
+        private static void EnsureOwnership(Container c)
+        {
+            ZNetView nview = c.GetComponent<ZNetView>();
+            if (nview != null && nview.IsValid() && !nview.IsOwner())
+                nview.ClaimOwnership();
+        }
+    }
+}

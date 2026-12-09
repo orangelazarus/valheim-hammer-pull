@@ -1,0 +1,25 @@
+# HammerPull
+
+A Valheim mod (BepInEx). In the hammer menu, hover over a piece and press **G**. The materials needed to build that piece once are moved from nearby chests into your inventory, so you can carry them to a build site.
+
+- Pulls exactly one build's worth. Materials you already carry count toward it, so if you already have enough, nothing is pulled.
+- Uses chests within 30m, closest first. It skips tombstones, chests you're not allowed to open (private or under someone else's ward), and chests another player has open.
+- Works alongside AzuCraftyBoxes, MultiUserChest, and AzuAutoStore.
+
+## Install
+1. Install [BepInExPack_Valheim](https://thunderstore.io/c/valheim/p/denikson/BepInExPack_Valheim/).
+2. Download `HammerPull.dll` from the [latest release](../../releases/latest).
+3. Copy it to `.\Steam\steamapps\common\Valheim\BepInEx\plugins\HammerPull\`.
+
+## Config
+`BepInEx\config\HammerPull.cfg` is created after the first launch:
+- `Pull Key`: default `G`
+- `Container Range`: default `30`
+- `Show Pull Button`: an on-screen Pull button. Experimental: it currently doesn't appear in the hammer menu.
+
+## Build
+Requires the .NET SDK on Windows (or `dotnet.exe` from WSL) and Valheim with BepInEx installed.
+```
+dotnet build HammerPull.csproj -c Release
+```
+The build copies `HammerPull.dll` into `<Valheim>\BepInEx\plugins\HammerPull\`. If the game is installed somewhere else, pass `-p:ValheimDir="D:\path\to\Valheim"`.
