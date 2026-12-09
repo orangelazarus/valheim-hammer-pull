@@ -15,7 +15,7 @@ A Valheim mod (BepInEx). In the hammer menu, hover over a piece and press **G**.
 `BepInEx\config\HammerPull.cfg` is created after the first launch:
 - `Pull Key`: default `G`
 - `Container Range`: default `30`
-- `Show Pull Button`: an on-screen Pull button. Experimental: it currently doesn't appear in the hammer menu.
+- `Show Key Hint`: show `Pull Materials [G]` next to the hammer menu's key hints (Add Favorite, Search, Close Menu). Default `true`
 
 ## Build
 Requires the .NET SDK on Windows (or `dotnet.exe` from WSL) and Valheim with BepInEx installed.

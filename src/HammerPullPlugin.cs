@@ -17,7 +17,7 @@ namespace HammerPull
         internal static HammerPullPlugin Instance;
         internal static ConfigEntry<KeyboardShortcut> PullKey;
         internal static ConfigEntry<float> Range;
-        internal static ConfigEntry<bool> ShowButton;
+        internal static ConfigEntry<bool> ShowKeyHint;
 
         private Harmony _harmony;
 
@@ -28,11 +28,16 @@ namespace HammerPull
                 "While the hammer menu is open, pull materials for the hovered (or selected) piece from nearby containers.");
             Range = Config.Bind("General", "Container Range", 30f,
                 "Maximum distance (meters) of containers to pull materials from.");
-            ShowButton = Config.Bind("General", "Show Pull Button", true,
-                "Show a 'Pull' button next to the build requirements in the hammer menu.");
+            ShowKeyHint = Config.Bind("General", "Show Key Hint", true,
+                "Show the pull key next to the hammer menu's own key hints (Add Favorite, Search, Close Menu).");
 
             _harmony = new Harmony(ModGuid);
-            _harmony.PatchAll(typeof(HammerPullPlugin).Assembly);
+            // Patch each class separately so one failing patch doesn't disable the rest.
+            foreach (System.Type type in AccessTools.GetTypesFromAssembly(typeof(HammerPullPlugin).Assembly))
+            {
+                try { _harmony.CreateClassProcessor(type).Patch(); }
+                catch (System.Exception e) { Logger.LogError($"Failed to apply patches in {type.Name}: {e}"); }
+            }
             Logger.LogInfo($"{ModName} {ModVersion} loaded");
         }
 
