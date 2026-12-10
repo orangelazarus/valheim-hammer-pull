@@ -3,7 +3,7 @@
 A Valheim mod (BepInEx). In the hammer menu, hover over a piece and press **G**. The materials needed to build that piece once are moved from nearby chests into your inventory, so you can carry them to a build site.
 
 - Pulls exactly one build's worth. Materials you already carry count toward it, so if you already have enough, nothing is pulled.
-- Uses chests within 30m, closest first. It skips tombstones, chests you're not allowed to open (private or under someone else's ward), and chests another player has open.
+- Uses chests within 30m, closest first. It skips tombstones, chests you're not allowed to open (private or under someone else's ward), and chests another player has open. With MultiUserChest installed, chests another player has open are used too: MultiUserChest moves those items, so they arrive a moment later.
 - Works alongside AzuCraftyBoxes, MultiUserChest, and AzuAutoStore.
 
 ## Install

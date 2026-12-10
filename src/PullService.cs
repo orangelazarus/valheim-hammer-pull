@@ -27,17 +27,22 @@ namespace HammerPull
 
             // name -> amount still needed
             var needs = new List<KeyValuePair<string, int>>();
+            bool waitingOnRequests = false;
             foreach (Piece.Requirement req in piece.m_resources)
             {
                 if (req?.m_resItem == null || req.m_amount <= 0) continue;
                 string name = req.m_resItem.m_itemData.m_shared.m_name;
-                int need = req.m_amount - playerInv.CountItems(name);
+                // Items already requested from a MultiUserChest chest count as carried, so a second press doesn't re-request them.
+                int pending = MucBridge.PendingAmount(name);
+                int need = req.m_amount - playerInv.CountItems(name) - pending;
+                if (pending > 0) waitingOnRequests = true;
                 if (need > 0) needs.Add(new KeyValuePair<string, int>(name, need));
             }
 
             if (needs.Count == 0)
             {
-                player.Message(MessageHud.MessageType.Center, "Already have materials");
+                player.Message(MessageHud.MessageType.Center,
+                    waitingOnRequests ? "Materials already on the way" : "Already have materials");
                 return;
             }
 
@@ -58,7 +63,9 @@ namespace HammerPull
                     Inventory cInv = container.GetInventory();
                     if (cInv == null || cInv.CountItems(name) <= 0) continue;
 
-                    EnsureOwnership(container);
+                    // IsUsable only lets these through when MultiUserChest is installed.
+                    bool viaMuc = IsOpenByOtherPlayer(container);
+                    if (!viaMuc) EnsureOwnership(container);
 
                     foreach (ItemDrop.ItemData item in cInv.GetAllItems().Where(i => i.m_shared.m_name == name).ToList())
                     {
@@ -72,14 +79,16 @@ namespace HammerPull
                             inventoryFull = true;
                             break;
                         }
-                        if (!playerInv.AddItem(clone))
+
+                        int moved = viaMuc ? MucBridge.Request(container, item, playerInv, player, take)
+                                           : (playerInv.AddItem(clone) && cInv.RemoveItem(item, take) ? take : 0);
+                        if (moved <= 0)
                         {
                             inventoryFull = true;
                             break;
                         }
-                        cInv.RemoveItem(item, take);
-                        remaining -= take;
-                        got += take;
+                        remaining -= moved;
+                        got += moved;
                     }
                 }
 
@@ -119,10 +128,21 @@ namespace HammerPull
             if (c.GetComponent<TombStone>() != null) return false;
             ZNetView nview = c.GetComponent<ZNetView>();
             if (nview == null || !nview.IsValid()) return false;
-            if (c.IsInUse() && InventoryGui.instance?.IsContainerOpen() != true) return false;
+            if (!MucBridge.Available && IsOpenByOtherPlayer(c)) return false;
             if (!ContainerAccess(c, playerId)) return false;
             if (!PrivateArea.CheckAccess(c.transform.position, 0f, false, false)) return false;
             return true;
+        }
+
+        /// <summary>
+        /// True if another player has the chest open. Container.IsInUse() is only set on the client that owns the
+        /// chest, so on ours it's always false for someone else's open chest; the owner syncs it to the ZDO instead.
+        /// </summary>
+        private static bool IsOpenByOtherPlayer(Container c)
+        {
+            ZNetView nview = c.GetComponent<ZNetView>();
+            return nview != null && nview.IsValid() && !nview.IsOwner() &&
+                   nview.GetZDO().GetInt(ZDOVars.s_inUse) == 1;
         }
 
         private static void EnsureOwnership(Container c)
