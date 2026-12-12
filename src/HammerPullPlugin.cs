@@ -12,7 +12,7 @@ namespace HammerPull
     {
         public const string ModGuid = "HammerPull";
         public const string ModName = "HammerPull";
-        public const string ModVersion = "1.0.0";
+        public const string ModVersion = "1.1.0";
 
         internal static HammerPullPlugin Instance;
         internal static ConfigEntry<KeyboardShortcut> PullKey;
