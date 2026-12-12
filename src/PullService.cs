@@ -17,7 +17,11 @@ namespace HammerPull
             piece != null && piece.m_resources != null &&
             piece.m_resources.Any(r => r != null && r.m_resItem != null && r.m_amount > 0);
 
-        /// <summary>Top up the player's inventory to exactly one build's worth of the piece's materials.</summary>
+        /// <summary>
+        /// Top up the player's inventory to one more build's worth of the piece's materials than they can already
+        /// build: partial materials are filled in to one build, and if they already have enough for N builds, it
+        /// pulls enough for N+1. Limited only by free inventory space.
+        /// </summary>
         public static void Pull(Piece piece)
         {
             Player player = Player.m_localPlayer;
@@ -25,25 +29,25 @@ namespace HammerPull
 
             Inventory playerInv = player.GetInventory();
 
+            // Items already requested from a MultiUserChest chest count as carried, so a quick second press
+            // asks for the next build instead of re-requesting the one still on the way.
+            var reqs = piece.m_resources
+                .Where(r => r?.m_resItem != null && r.m_amount > 0)
+                .Select(r =>
+                {
+                    string name = r.m_resItem.m_itemData.m_shared.m_name;
+                    return (name, perBuild: r.m_amount, have: playerInv.CountItems(name) + MucBridge.PendingAmount(name));
+                })
+                .ToList();
+
+            int builds = reqs.Min(r => r.have / r.perBuild);
+
             // name -> amount still needed
             var needs = new List<KeyValuePair<string, int>>();
-            bool waitingOnRequests = false;
-            foreach (Piece.Requirement req in piece.m_resources)
+            foreach (var r in reqs)
             {
-                if (req?.m_resItem == null || req.m_amount <= 0) continue;
-                string name = req.m_resItem.m_itemData.m_shared.m_name;
-                // Items already requested from a MultiUserChest chest count as carried, so a second press doesn't re-request them.
-                int pending = MucBridge.PendingAmount(name);
-                int need = req.m_amount - playerInv.CountItems(name) - pending;
-                if (pending > 0) waitingOnRequests = true;
-                if (need > 0) needs.Add(new KeyValuePair<string, int>(name, need));
-            }
-
-            if (needs.Count == 0)
-            {
-                player.Message(MessageHud.MessageType.Center,
-                    waitingOnRequests ? "Materials already on the way" : "Already have materials");
-                return;
+                int need = (builds + 1) * r.perBuild - r.have;
+                if (need > 0) needs.Add(new KeyValuePair<string, int>(r.name, need));
             }
 
             List<Container> containers = FindContainers(player);
